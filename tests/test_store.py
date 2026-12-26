@@ -80,7 +80,7 @@ def test_hand_solution():
 
 def test_without_specific_heat_by_hand():
     # Only latent heat, so the gap stays the same: 57 - 45 = 12 C out, 70 - 57 = 13 C in.
-    pcm = PCM("x", melts=57, latent_heat=200, rho_liquid=800)
+    pcm = PCM("x", melts=57, latent_heat=200, rho_solid=900, rho_liquid=800)
     r = Store(**JOB, melt_fraction=1, leak=0).size(pcm)
     assert r.mass == pytest.approx(36000 / 200)
     assert r.ua_discharge == pytest.approx(36000 / (12 * 4 * 3.6))
@@ -242,7 +242,7 @@ def test_long_storage_waits_at_the_freezing_point():
 # Melting over a range
 
 def test_wide_glide_only_partly_melts():
-    base = dict(latent_heat=200, cp_solid=2, rho_liquid=900)
+    base = dict(latent_heat=200, cp_solid=2, rho_solid=950, rho_liquid=900)
     wide = PCM("wide", melting_curve=glide(50, 70), **base)
     assert wide.melts == 60
     r = Store("heating", 40, 10000, 2, 70, leak=0).performance(wide, 100, ua=300)
@@ -255,7 +255,7 @@ def test_lever_rule():
     curve = lever_rule(0.4, solidus, liquidus)
     assert curve[0][0] == pytest.approx(25, abs=2)
     assert curve[-1][0] == pytest.approx(40, abs=2)
-    middle = PCM("mix", latent_heat=200, rho_liquid=900, melting_curve=curve)
+    middle = PCM("mix", latent_heat=200, rho_solid=950, rho_liquid=900, melting_curve=curve)
     t = 32
     solid, liquid = 0.8 * 32 / 50, 0.32
     assert middle.liquid_share(t, True) == pytest.approx(
@@ -273,7 +273,7 @@ def test_lever_rule_with_eutectic():
 
 def test_bad_curve():
     with pytest.raises(ValueError, match="melting_curve"):
-        PCM("x", latent_heat=200, rho_liquid=900, melting_curve=[(50, 0), (40, 1)])
+        PCM("x", latent_heat=200, rho_solid=950, rho_liquid=900, melting_curve=[(50, 0), (40, 1)])
 
 
 # Your own values
@@ -299,7 +299,7 @@ def test_changing_the_melting_point_moves_the_curve():
 
 
 def test_filled_in_values_follow_a_change():
-    pcm = PCM("x", melts=57, latent_heat=200, rho_liquid=800, cp_solid=2)
+    pcm = PCM("x", melts=57, latent_heat=200, rho_solid=900, rho_liquid=800, cp_solid=2)
     assert pcm.change(cp_solid=3).cp_liquid == 3
 
 
@@ -317,7 +317,6 @@ def test_pressure_setting(store):
     assert high.pressure == 20000
     own = Store(**JOB, pressure=1101.325).size("HS58", melting_slope=2)
     assert own.pcm.melts == pytest.approx(60.3)
-    assert "no effect" in " ".join(find("n-octacosane").at_pressure(500).assumed)
 
 
 # Tolerance
@@ -374,18 +373,17 @@ def test_own_score(store):
 # Your own materials
 
 def test_missing_values_are_filled_in_and_listed():
-    pcm = PCM("My wax", melts=57, latent_heat=200, rho_liquid=800, cp_solid=2)
+    pcm = PCM("My wax", melts=57, latent_heat=200, rho_solid=900, rho_liquid=800, cp_solid=2)
     assert pcm.cp_liquid == 2
-    assert pcm.rho_solid == 800
-    assert len(pcm.assumed) == 3
+    assert len(pcm.assumed) == 2
     assert pcm.energy_density == pytest.approx(160)
 
 
 def test_wrong_units_are_caught():
     with pytest.raises(ValueError, match="kJ/kg"):
-        PCM("x", melts=57, latent_heat=200000, rho_liquid=800)
+        PCM("x", melts=57, latent_heat=200000, rho_solid=900, rho_liquid=800)
     with pytest.raises(ValueError, match="kg/m3"):
-        PCM("x", melts=57, latent_heat=200, rho_liquid=0.8)
+        PCM("x", melts=57, latent_heat=200, rho_solid=900, rho_liquid=0.8)
 
 
 def test_csv(tmp_path, store, restore_materials):
@@ -393,8 +391,8 @@ def test_csv(tmp_path, store, restore_materials):
     template(path)
     header = path.read_text().strip().split(",")
     assert header[1] == "melts (C)"
-    path.write_text("name,Melts (C),latent_heat (kJ/kg),rho_liquid\n"
-                    "Wax A,57,400,900\n,,,\nWax B,60,150,800\n")
+    path.write_text("name,Melts (C),latent_heat (kJ/kg),rho_liquid,rho_solid\n"
+                    "Wax A,57,400,900,950\n,,,,\nWax B,60,150,800,900\n")
     mine = load(path)
     assert [pcm.name for pcm in mine] == ["Wax A", "Wax B"]
     before = len(MATERIALS)
@@ -408,13 +406,13 @@ def test_csv(tmp_path, store, restore_materials):
 
 def test_european_csv(tmp_path):
     path = tmp_path / "mine.csv"
-    path.write_text("\ufeffname;melts;latent_heat;rho_solid\nWax;57,5;200;900\n", encoding="utf-8")
+    path.write_text("\ufeffname;melts;latent_heat;rho_solid;rho_liquid\nWax;57,5;200;900;800\n", encoding="utf-8")
     assert load(path)[0].melts == 57.5
 
 
 def test_csv_errors_give_the_row(tmp_path):
     path = tmp_path / "mine.csv"
-    path.write_text("name,melts,latent_heat,rho_liquid\nWax,57,200,800\nBad,hot,200,800\n")
+    path.write_text("name,melts,latent_heat,rho_solid,rho_liquid\nWax,57,200,900,800\nBad,hot,200,900,800\n")
     with pytest.raises(ValueError, match="row 3: melts"):
         load(path)
     path.write_text("name,melting\nWax,57\n")
@@ -451,7 +449,7 @@ def test_every_ranking_works(mode, step):
 
 
 def test_highest_temperature_is_respected():
-    salt = PCM("My salt", melts=32, latent_heat=200, rho_solid=1500, max_temperature=60)
+    salt = PCM("My salt", melts=32, latent_heat=200, rho_solid=1500, rho_liquid=1400, max_temperature=60)
     hot = Store("heating", delivery=20, source=70, energy=36000, hours=4)
     with pytest.raises(ValueError, match="60"):
         hot.size(salt)
@@ -470,7 +468,33 @@ def test_materials_missing_a_property_are_left_out_and_named():
 
 def test_csv_with_a_melting_range(tmp_path):
     path = tmp_path / "mine.csv"
-    path.write_text("name,melts_start,melts_end,latent_heat,rho_solid\nWax,50,60,200,900\n")
+    path.write_text("name,melts_start,melts_end,latent_heat,rho_solid,rho_liquid\nWax,50,60,200,900,800\n")
     wax = load(path)[0]
     assert wax.melts == 55
     assert wax.liquid_share(52, True) == pytest.approx(0.2)
+
+
+# Volume
+
+def test_growth_when_melting(store):
+    r = store.performance("SP58", 100)
+    assert r.solid_volume == pytest.approx(100 / 1300 * 1000)
+    assert r.liquid_volume == pytest.approx(100 / 1200 * 1000)
+    assert r.growth == pytest.approx(r.liquid_volume - r.solid_volume)
+    assert "Growth, melting" in str(r)
+
+
+def test_ice_shrinks_when_melting():
+    r = Store("cooling", delivery=12, source=-6, energy=50000, hours=6).size("Water/ice")
+    assert r.growth < 0
+
+
+def test_store_holds_the_larger_volume(store):
+    for r in store.rank():
+        assert r.volume * 0.7 == pytest.approx(max(r.solid_volume, r.liquid_volume))
+
+
+def test_both_densities_are_required():
+    with pytest.raises(ValueError, match="both rho_solid and rho_liquid"):
+        PCM("x", melts=57, latent_heat=200, rho_solid=900)
+    assert all(pcm.rho_solid and pcm.rho_liquid for pcm in MATERIALS)

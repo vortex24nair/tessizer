@@ -821,14 +821,3 @@ CURVES = {
          (115.2, 0.65), (115.44, 0.8), (115.7, 0.9), (115.94, 0.95), (116.2, 0.98), (117, 1)),
     ),
 }
-
-# Materials whose source gives a melting range instead of one temperature.
-RANGES = {
-    "Paraffin C13-C24": (22, 24),
-    "Paraffin C16-C28": (42, 44),
-    "Paraffin C20-C33": (48, 50),
-    "Paraffin C22-C45": (58, 60),
-    "Paraffin C21-C50": (66, 68),
-    "D-Xylose": (147, 151),
-    "L-Xylose": (147, 151),
-}

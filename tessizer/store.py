@@ -67,6 +67,8 @@ class Result:
     pcm: PCM
     mass: float                       # kg of PCM
     volume: float                     # L, the whole store
+    solid_volume: float               # L of PCM when all of it is solid
+    liquid_volume: float              # L of PCM when all of it is liquid
     energy: float                     # kJ delivered, after losses
     waiting_loss: float               # kJ leaked in each stage
     discharging_loss: float
@@ -91,6 +93,11 @@ class Result:
     @property
     def name(self):
         return self.pcm.name
+
+    @property
+    def growth(self):
+        """L the PCM grows by when all of it melts. Negative if it shrinks, like ice."""
+        return self.liquid_volume - self.solid_volume
 
     @property
     def power(self):
@@ -118,6 +125,9 @@ class Result:
             "freezes": self.pcm.freezes,
             "mass": self.mass,
             "volume": self.volume,
+            "solid_volume": self.solid_volume,
+            "liquid_volume": self.liquid_volume,
+            "growth": self.growth,
             "ua_discharge": self.ua_discharge,
             "ua_charge": self.ua_charge,
             "area": self.area,
@@ -144,6 +154,9 @@ class Result:
         rows = [
             ("PCM mass", self.mass, ".0f", "kg"),
             ("Store volume", self.volume, ".0f", "L"),
+            ("PCM as solid", self.solid_volume, ".1f", "L"),
+            ("PCM as liquid", self.liquid_volume, ".1f", "L"),
+            ("Growth, melting", self.growth, "+.1f", "L"),
             ("Changes phase", self.phase_change * 100, ".0f", "%"),
             ("Energy", self.energy, ",.0f", "kJ"),
             ("Waiting loss", self.waiting_loss, ",.0f", "kJ"),
@@ -207,12 +220,12 @@ class Results(list):
         areas = any(r.area is not None for r in self)
         last = "m2" if areas else "UA W/K"
         lines = [f"{'Material':<34}{'Score':>6}{'Melts':>8}{'Freezes':>9}"
-                 f"{'kg':>8}{'Litres':>8}{last:>8}  Change needed"]
+                 f"{'kg':>8}{'Litres':>8}{'Growth':>8}{last:>8}  Change needed"]
         for r in self:
             score = "" if r.score is None else f"{r.score:.0f}"
             size = f"{r.area:.1f}" if areas else f"{r.ua:.0f}"
             lines.append(f"{r.name:<34}{score:>6}{r.pcm.melts:>8g}"
-                         f"{r.pcm.freezing_point:>9g}{r.mass:>8.0f}{r.volume:>8.0f}"
+                         f"{r.pcm.freezing_point:>9g}{r.mass:>8.0f}{r.volume:>8.0f}{r.growth:>+8.1f}"
                          f"{size:>8}  {r.change or 'none'}")
         return "\n".join(lines) + self._skipped_note()
 
@@ -786,6 +799,8 @@ class _Tank:
             pcm=self.pcm,
             mass=mass,
             volume=self.volume(mass) * 1000,
+            solid_volume=mass / at(self.pcm.rho_solid, self.pcm.melts) * 1000,
+            liquid_volume=mass / at(self.pcm.rho_liquid, self.pcm.melts) * 1000,
             energy=stored - waiting - discharging,
             waiting_loss=waiting,
             discharging_loss=discharging,

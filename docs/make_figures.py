@@ -176,21 +176,42 @@ def what_sets_what():
 
 
 def database():
-    figure, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True,
-                                gridspec_kw=dict(width_ratios=(3, 2)))
-    for axis, low, high, title in ((axes[0], -70, 130, "Up to 130 °C"),
-                                   (axes[1], 130, 1010, "Above 130 °C")):
-        some = [p for p in MATERIALS if low <= p.melts < high]
-        axis.scatter([p.melts for p in some], [p.latent_heat for p in some], s=34, color=BLUE,
-                     alpha=0.75, edgecolor="white", linewidth=0.8)
-        axis.set(xlim=(low, high), ylim=(0, 920), xlabel="Melting point (°C)")
-        axis.set_title(f"{title}: {len(some)} materials")
-    axes[0].set_ylabel("Latent heat (kJ/kg)")
-    figure.tight_layout(w_pad=2)
+    figure, axis = plt.subplots(figsize=(9, 3.8))
+    axis.scatter([p.melts for p in MATERIALS], [p.latent_heat for p in MATERIALS], s=36,
+                 color=BLUE, alpha=0.75, edgecolor="white", linewidth=0.8)
+    axis.set(ylim=(0, 400), xlabel="Melting point (°C)", ylabel="Latent heat (kJ/kg)")
+    axis.set_title(f"{len(MATERIALS)} materials")
+    for name, label in (("Water/ice", "Water/ice"), ("Erythritol", "Erythritol"),
+                        ("Sodium nitrate", "Sodium nitrate"), ("D-Mannitol", "D-Mannitol")):
+        pcm = find(name)
+        axis.annotate(label, (pcm.melts, pcm.latent_heat), (8, 6), textcoords="offset points",
+                      color=SOFT)
     save(figure, "database.svg")
+
+
+def growth():
+    """Volume of the PCM in the example, solid and liquid, inside the store."""
+    result = Store(**EXAMPLE).size("SP58")
+    figure, axis = plt.subplots(figsize=(8, 2.3))
+    rows = ((1, "Solid", result.solid_volume), (0, "Liquid", result.liquid_volume))
+    for y, label, volume in rows:
+        axis.barh(y, result.volume, height=0.5, color="white", edgecolor="#878787", lw=1)
+        axis.barh(y, volume, height=0.5, color="#fde3d5", edgecolor="#878787", lw=1)
+        axis.text(volume / 2, y, f"PCM {volume:.1f} L", ha="center", va="center")
+        axis.text((volume + result.volume) / 2, y, "everything else", ha="center", va="center",
+                  color=SOFT, fontsize=9)
+    start, end = result.solid_volume, result.liquid_volume
+    axis.barh(0, end - start, left=start, height=0.5, color=ORANGE, edgecolor="#878787", lw=1)
+    axis.text((start + end) / 2, -0.38, f"grows {result.growth:.1f} L", ha="center", va="top")
+    axis.set(yticks=[1, 0], yticklabels=["Solid", "Liquid"], xlabel="Litres", ylim=(-0.8, 1.4),
+             xlim=(0, result.volume * 1.02))
+    axis.grid(visible=False)
+    axis.spines["left"].set_visible(False)
+    axis.tick_params(axis="y", length=0, labelcolor=INK)
+    save(figure, "growth.svg")
 
 
 if __name__ == "__main__":
     IMAGES.mkdir(exist_ok=True)
-    for draw in (heat_flow, melting_curves, one_cycle, what_sets_what, database):
+    for draw in (heat_flow, melting_curves, one_cycle, what_sets_what, database, growth):
         draw()

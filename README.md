@@ -15,7 +15,7 @@ It also works backwards: describe a store you already have and it tells you what
 You need Python 3.8 or newer. There is nothing else to install.
 
 ```
-pip install git+https://github.com/vortex24nair/tessizer.git
+pip install git+https://github.com/YOUR-USERNAME/tessizer.git
 ```
 
 Or download the repository, open a terminal in its folder and run `pip install .`
@@ -34,12 +34,12 @@ print(store.fits()[:5])
 ```
 
 ```
-Material                           Score   Melts  Freezes      kg  Litres  UA W/K  Change needed
-Sodium acetate trihydrate (pure)      92      58       58      68      76     150  none
-Climator ClimSel C58                  83    57.7     54.7      79      81     186  none
-PLUSS savE HS58                       82    58.3     54.8      75      81     192  none
-Axiotherm ATS 58                      79    57.2     56.4      84      94     171  none
-Rubitherm SP58                        75    57.4       55      83      99     180  none
+Material                           Score   Melts  Freezes      kg  Litres  Growth  UA W/K  Change needed
+Sodium acetate trihydrate (pure)      92      58       58      68      76    +6.3     150  none
+Climator ClimSel C58                  83    57.7     54.7      79      81    +0.0     186  none
+PLUSS savE HS58                       82    58.3     54.8      75      81    +3.2     192  none
+Axiotherm ATS 58                      79    57.2     56.4      84      94    +4.0     171  none
+Rubitherm SP58                        75    57.4       55      83      99    +5.3     180  none
 ```
 
 Every result is an ordinary Python object:
@@ -49,6 +49,9 @@ result = store.size("SP58")
 
 result.mass              # kg of PCM
 result.volume            # litres, the whole store
+result.solid_volume      # litres of PCM when solid
+result.liquid_volume     # litres of PCM when liquid
+result.growth            # litres it grows by when it melts
 result.ua_discharge      # W/K the heat exchanger needs
 result.loss              # kJ leaked while waiting and discharging
 result.pcm.citation      # where the data came from
@@ -146,12 +149,12 @@ mine = find("SP58").change(latent_heat=225)               # a copy to keep
 
 ### Add your own materials
 
-Only a name, melting point, latent heat and one density are required. Anything filled in for you is listed in `pcm.assumed`.
+You need a name, melting point, latent heat, and the density of both the solid and the liquid. Anything filled in for you is listed in `pcm.assumed`.
 
 ```python
 from tessizer import PCM, add, load, template
 
-add(PCM("My wax", melts=57, latent_heat=200, rho_liquid=800))
+add(PCM("My wax", melts=57, latent_heat=200, rho_solid=900, rho_liquid=800))
 
 template("my_pcms.csv")        # a blank file to fill in
 add(*load("my_pcms.csv"))
@@ -171,7 +174,7 @@ solidus = [(0, 0), (50, 0.8), (100, 1)]       # (temperature, composition)
 liquidus = [(0, 0), (100, 1)]
 mixture = lever_rule(0.4, solidus, liquidus)
 
-PCM("My mixture", latent_heat=180, rho_liquid=900, melting_curve=mixture)
+PCM("My mixture", latent_heat=180, rho_solid=1000, rho_liquid=900, melting_curve=mixture)
 ```
 
 ### Rank them your own way
@@ -259,6 +262,22 @@ A bigger store leaks more, so it needs more PCM, which makes it bigger again. Th
 | $\rho$ | Density of the lighter phase, kg/m³ | `pcm.density` |
 | $\varphi$ | Share of the store that is PCM. The rest is heat exchanger, fluid and air. | `packing` |
 
+The PCM changes volume as it melts. The store is sized for whichever is larger, solid or liquid:
+
+```math
+V_s = \frac{m}{\rho_s} \qquad V_l = \frac{m}{\rho_l} \qquad \Delta V = V_l - V_s
+```
+
+![SP58 as a solid and as a liquid](docs/images/growth.svg)
+
+| Symbol | Meaning | In code |
+|---|---|---|
+| $\rho_s,\ \rho_l$ | Density of solid and liquid, kg/m³ | `pcm.rho_solid`, `pcm.rho_liquid` |
+| $V_s,\ V_l$ | Volume of the PCM if all of it is solid, or liquid | `result.solid_volume`, `result.liquid_volume` |
+| $\Delta V$ | Growth when all of it melts. Negative if it shrinks, like ice. | `result.growth` |
+
+Leave at least this much free space in the store, especially if it is sealed.
+
 ### 4. How much heat leaks out?
 
 ```math
@@ -331,7 +350,7 @@ Pressure moves the melting point. The shift is estimated with the Clausius-Clape
 \frac{dT}{dp} = \frac{T_K \left( \dfrac{1}{\rho_l} - \dfrac{1}{\rho_s} \right)}{L}
 ```
 
-$T_K$ is the melting point in kelvin, $\rho_l$ and $\rho_s$ are the liquid and solid densities, and $L$ is in J/kg. For ice this gives -0.075 °C per MPa. Materials with only one known density don't shift, unless you give a `melting_slope`.
+$T_K$ is the melting point in kelvin, $\rho_l$ and $\rho_s$ are the liquid and solid densities, and $L$ is in J/kg. For ice this gives -0.075 °C per MPa. You can give a measured `melting_slope` instead.
 
 ### Worked example
 
@@ -400,34 +419,31 @@ pytest
 - Fluids stay at the delivery or source temperature unless you change `temperature_difference`.
 - Every cycle runs from empty to full and back. Partial cycles aren't modelled.
 - A material that melts over a range uses one latent heat for the whole range.
-- 163 materials have no published freezing point here and are assumed to freeze where they melt.
-- 112 have no specific heat, so only their latent heat is counted.
+- Densities are taken at the melting point, and the pressure from a PCM growing in a sealed store isn't modelled.
+- 31 materials have no published freezing point here and are assumed to freeze where they melt.
+- 4 have no specific heat, so only their latent heat is counted.
+- 11 have the same density for solid and liquid in their source, so their growth shows as zero.
 
 ## Data and sources
 
-The database has 289 materials, melting from -62 to 996 °C.
+The database has 157 materials, melting from -62 to 306 °C. All of them have a density for both the solid and the liquid.
 
 ![Latent heat against melting point](docs/images/database.svg)
 
-Values are copied from the sources below, not measured for this project. Where a source gives several latent heats, a measured value is used if there is one, and otherwise the lowest. Each material names its source and table or datasheet in `pcm.reference` and `pcm.citation`. Rows that contradicted themselves were left out, and `REJECTED` says why.
+Values are copied from the sources below, not measured for this project. Where a source gives several latent heats, a measured value is used if there is one, and otherwise the lowest. Each material names its source and table or datasheet in `pcm.reference` and `pcm.citation`.
 
 | Source | Materials | Licence of the source |
 |---|---|---|
 | Barz, T., Bres, A., Emhofer, J. (2022). *slPCMlib: A Modelica Library for the Prediction of Effective Thermal Material Properties of Solid/Liquid Phase Change Materials (PCM)*. Proceedings of Asian Modelica Conference 2022, Linköping Electronic Conference Proceedings 193. [doi:10.3384/ecp19363](https://doi.org/10.3384/ecp19363). [Data](https://github.com/AIT-TES/slPCMlib), taken there from Rubitherm, PLUSS, Croda, Axiotherm and Climator datasheets | 138 | BSD 3-Clause (data) |
-| Li, Z., Lu, Y., Huang, R., Chang, J., Yu, X., Jiang, R., Yu, X., Roskilly, A. P. (2021). *Applications and technological challenges for heat recovery, storage and utilisation with latent thermal energy storage*. Applied Energy 283, 116277. [doi:10.1016/j.apenergy.2020.116277](https://doi.org/10.1016/j.apenergy.2020.116277) | 74 | CC BY 4.0 |
-| Vakhshouri, A. R. (2020). *Paraffin as Phase Change Material*. In *Paraffin - an Overview*, IntechOpen. [doi:10.5772/intechopen.90487](https://doi.org/10.5772/intechopen.90487) | 30 | CC BY 3.0 |
-| Martínez, F. R., Borri, E., Mani Kala, S., Ushak, S., Cabeza, L. F. (2025). *Phase change materials for thermal energy storage in industrial applications*. Heliyon 11(1), e41025. [doi:10.1016/j.heliyon.2024.e41025](https://doi.org/10.1016/j.heliyon.2024.e41025) | 26 | CC BY-NC 4.0 |
-| Oró, E., de Gracia, A., Castell, A., Farid, M. M., Cabeza, L. F. (2012). *Review on phase change materials (PCM) for cold thermal energy storage applications*. Applied Energy. [doi:10.1016/j.apenergy.2012.03.058](https://doi.org/10.1016/j.apenergy.2012.03.058) | 10 | not confirmed |
+| Martínez, F. R., Borri, E., Mani Kala, S., Ushak, S., Cabeza, L. F. (2025). *Phase change materials for thermal energy storage in industrial applications*. Heliyon 11(1), e41025. [doi:10.1016/j.heliyon.2024.e41025](https://doi.org/10.1016/j.heliyon.2024.e41025) | 6 | CC BY-NC 4.0 |
+| Oró, E., de Gracia, A., Castell, A., Farid, M. M., Cabeza, L. F. (2012). *Review on phase change materials (PCM) for cold thermal energy storage applications*. Applied Energy. [doi:10.1016/j.apenergy.2012.03.058](https://doi.org/10.1016/j.apenergy.2012.03.058) | 4 | not confirmed |
 | Höhlein, S., König-Haagen, A., Brüggemann, D. (2017). *Thermophysical Characterization of MgCl2·6H2O, Xylitol and Erythritol as Phase Change Materials*. Materials 10(4), 444. [doi:10.3390/ma10040444](https://doi.org/10.3390/ma10040444) | 2 | CC BY 4.0 |
 | Tombrink, J., Bauer, D. (2022). *Demand-based process steam from renewable energy: Implementation and sizing of a latent heat thermal energy storage system based on the Rotating Drum Heat Exchanger*. Applied Energy 321, 119325. [doi:10.1016/j.apenergy.2022.119325](https://doi.org/10.1016/j.apenergy.2022.119325) | 2 | CC BY-NC-ND |
-| Comaschi, M. (2025-26). *Phase Change Materials for Sustainable Thermal Energy Storage: From Characterization to Applications in Buildings, Photovoltaics, Electronics, Textiles and Cold Chain Systems*. Master's thesis, [Politecnico di Milano](https://www.politesi.polimi.it) | 2 | not confirmed |
 | Wang, G., Xu, C., Kong, W., Englmair, G., Fan, J., Wei, G., Furbo, S. (2021). *Review on sodium acetate trihydrate in flexible thermal energy storages: Properties, challenges and applications*. Journal of Energy Storage 40, 102780. [doi:10.1016/j.est.2021.102780](https://doi.org/10.1016/j.est.2021.102780) | 1 | CC BY 4.0 |
 | Kim, M., Yu, J., Chea, G. (2014). *Fundamental study on development of latent heat storage material for waste heat recovery of biomass gasification*. Journal of the Korean Society of Marine Engineering 38(5), 533-540. [doi:10.5916/jkosme.2014.38.5.533](https://doi.org/10.5916/jkosme.2014.38.5.533) | 1 | not confirmed |
 | Tamraparni, A., Rendall, J., Shen, Z., Hun, D., et al. (2025). *Experimental investigation on phase change material-based finned tube heat exchanger for thermal energy storage and building envelope thermal management*. Applied Thermal Engineering. [doi:10.1016/j.applthermaleng.2025.126490](https://doi.org/10.1016/j.applthermaleng.2025.126490) | 1 | not confirmed |
 | [PureTemp](https://puretemp.com) 18 technical data sheet | 1 | manufacturer data |
 | Engineering ToolBox, [ice](https://www.engineeringtoolbox.com/ice-thermal-properties-d_576.html) and [water](https://www.engineeringtoolbox.com/water-thermal-properties-d_162.html); FAO, [Some useful facts about water and ice](https://www.fao.org/4/T0713E/T0713E0c.htm) | 1 | reference data |
-
-One material, adipic acid, uses both Martínez et al. and Li et al. and is counted under Martínez et al.
 
 ## Roadmap
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tessizer"
-version = "0.6.0"
+version = "0.7.0"
 description = "TES Sizer: choose and size phase change materials for thermal energy storage"
 readme = "README.md"
 requires-python = ">=3.8"
