@@ -15,7 +15,7 @@ It also works backwards: describe a store you already have and it tells you what
 You need Python 3.8 or newer. There is nothing else to install.
 
 ```
-pip install git+https://github.com/YOUR-USERNAME/tessizer.git
+pip install git+https://github.com/vortex24nair/tessizer.git
 ```
 
 Or download the repository, open a terminal in its folder and run `pip install .`
